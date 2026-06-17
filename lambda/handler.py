@@ -217,7 +217,7 @@ def normalize_cve_org_data(cve_findings):
                 cvss_score = None
         if not cvss_score:
             continue
-        current_date = datetime.datetime.now().strftime("%Y-%m-%d")
+        current_date = datetime.now().strftime("%Y-%m-%d")
         references = cve_data.get('references') or []
         published_date = (cve.get('cveMetadata') or {}).get('datePublished')
         if not published_date:
@@ -525,8 +525,10 @@ def enhance_with_epss(vuln_data):
     return updated_vuln_data
 
 
-def save_to_affected_products_db(conn, product_list):
+def save_to_affected_products_db(product_list):
+    conn = get_db_connection()
     cursor = conn.cursor()
+
     try:
         for product in product_list:
             cve_id = product['vulnerability']
@@ -587,7 +589,7 @@ def update_existing_entries(cve_ids):
 
             # save affected products
             if cve_data.get('raw_affected'):
-                save_to_affected_products_db(conn, cve_data['raw_affected'])
+                save_to_affected_products_db(cve_data['raw_affected'])
                 logger.info(f"Updated AffectedProducts for {cve_id}")
 
         conn.commit()
@@ -602,9 +604,7 @@ def update_existing_entries(cve_ids):
         conn.close()
 
 
-def handler(event, context):
-    logger.info("VulnWatch Lambda Starting")
-    print("running lambda")
+def run_nvd_pipeline():
     try:
         nvd_raw = fetch_nvd()
         nvd_parsed = parse_nvd_data(nvd_raw)
@@ -612,7 +612,13 @@ def handler(event, context):
         cve_ids_with_epss = save_to_db(enhanced_with_epss)
         if cve_ids_with_epss:
             update_existing_entries(cve_ids_with_epss)
+    except Exception as e:
+        logger.error(f"Pipeline failed for nvd: {e}", exc_info=True)
+        return {"statusCode": 500, "body": json.dumps(str(e))}
 
+
+def run_cve_org_pipeline():
+    try:
         cve_org_details = fetch_cve_org_details()
         cve_org_data = fetch_cve_org_data(cve_org_details)
         normalized_cveorg_data = normalize_cve_org_data(cve_org_data)
@@ -633,10 +639,29 @@ def handler(event, context):
         logger.info("VulnWatch Lambda Succesfully Finished")
 
         return {"statusCode": 200, "body": json.dumps("Success")}
-
     except Exception as e:
-        logger.error(f"Lambda failed: {e}", exc_info=True)
+        logger.error(f"Pipeline failed for cve org: {e}", exc_info=True)
         return {"statusCode": 500, "body": json.dumps(str(e))}
+
+
+DATA_PIPELINES = {
+    'nvd': run_nvd_pipeline,
+    'cveorg': run_cve_org_pipeline
+}
+
+
+def handler(event, context):
+    logger.info("VulnWatch Lambda Starting")
+
+    for source in DATA_PIPELINES:
+        run_pipeline = DATA_PIPELINES.get(source)
+        try:
+
+            run_pipeline()
+        except:
+            logger.critical(
+                f"Skipping running {source} pipeline due to error - check logs")
+            continue
 
 
 if __name__ == "__main__":

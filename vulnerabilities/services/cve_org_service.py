@@ -2,7 +2,7 @@ import requests
 from requests.adapters import Retry, HTTPAdapter
 import logging
 from vulnerabilities.models import Vulnerability, AffectedProduct
-import datetime
+from datetime import datetime
 
 
 logger = logging.getLogger(__name__)
@@ -117,7 +117,7 @@ def normalize_cve_org_data(cve_findings):
                 cvss_score = None
         if not cvss_score:
             continue
-        current_date = datetime.datetime.now().strftime("%Y-%m-%d")
+        current_date = datetime.now().strftime("%Y-%m-%d")
         references = cve_data.get('references') or []
         published_date = (cve.get('cveMetadata') or {}).get('datePublished')
         if not published_date:
