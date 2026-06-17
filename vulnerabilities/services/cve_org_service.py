@@ -2,6 +2,7 @@ import requests
 from requests.adapters import Retry, HTTPAdapter
 import logging
 from vulnerabilities.models import Vulnerability, AffectedProduct
+import datetime
 
 
 logger = logging.getLogger(__name__)
@@ -94,12 +95,18 @@ def fetch_cve_org_data(details):
 
 
 def normalize_cve_org_data(cve_findings):
+    final_results = []
     for cve in cve_findings:
-        cve_id = (cve.get('cveMetadata') or {}).get('cveID', 'unknown')
+
+        cve_id = (cve.get('cveMetadata') or {}).get('cveId', 'unknown')
+
         cve_data = (cve.get('containers') or {}).get('cna')
-        if cve_id == 'unknown' or not cve_data:
+        if cve_id == 'unknown':
             continue
-        available_metrics = cve.get('metrics') or []
+        elif not cve_data:
+            continue
+
+        available_metrics = cve_data.get('metrics') or []
         for metric in available_metrics:
             if 'cvssV3_1' in metric:
                 cvss_score = (metric.get('cvssV3_1') or {}
@@ -108,17 +115,32 @@ def normalize_cve_org_data(cve_findings):
                 cvss_score = None
         if not cvss_score:
             continue
+        current_date = datetime.datetime.now().strftime("%Y-%m-%d")
+        references = cve_data.get('references') or []
+        published_date = (cve.get('cveMetadata') or {}).get('datePublished')
+        if not published_date:
+            continue
+        last_modification_date = (
+            cve.get('cveMetadata') or {}).get('dateUpdated')
         current_cve = {
             'cve_id': cve_id,
             'cvss_score': cvss_score,
-            'description': cve_data.get('descriptions')[0].get('value', None),
-            'published_date': '',
-            'references': '',
-            'title': '',
-            'application_name': '',
-            'version': '',
-
+            'description': (cve_data.get('descriptions')[0]) or {}.get('value', None),
+            'published_date': published_date.split('T')[0],
+            'last_modification_date': last_modification_date.split('T')[0],
+            'references': [ref.get('url') for ref in references],
+            'title': cve_data.get('title', 'Unknown'),
+            'application_name': None,
+            'version': None,
+            'epss_score': None,
+            'source': 'cveorg.com',
+            'is_kev': False,
+            'date_added': current_date
         }
+        final_results.append(current_cve)
+    logger.info(
+        f'Normalized {len(final_results)} / {len(cve_findings)} records')
+    return final_results
 
 
 def parse_version(affected_list):
