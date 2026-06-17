@@ -1,9 +1,52 @@
 import requests
+from requests.adapters import Retry, HTTPAdapter
 import logging
 from vulnerabilities.models import Vulnerability, AffectedProduct
 
 
 logger = logging.getLogger(__name__)
+
+# updated function to fetch cve org data
+
+
+def fetch_cve_org_data():
+    url = 'https://raw.githubusercontent.com/CVEProject/cvelistV5/refs/heads/main/cves/delta.json'
+    retry = Retry(
+        total=10,
+        connect=5,
+        read=5,
+        allowed_methods=['GET'],
+        backoff_factor=10,
+        status_forcelist=[500, 502, 503, 504]
+    )
+    session = requests.Session()
+    session.mount("http://", HTTPAdapter(max_retries=retry))
+    try:
+        response = requests.get(url, timeout=30)
+        response.raise_for_status()
+        response_json = response.json()
+        all_results = []
+        new_findings = response_json.get('new') or []
+        updated_findings = response_json.get('updated') or []
+        all_results.extend(new_findings)
+        all_results.extend(updated_findings)
+        return all_results
+        logger.info(
+            f"Successfully fetched {len(all_results)} records from cve.org")
+    except requests.exceptions.HTTPError as errh:
+        logger.error("HTTPError obtaining cve.org data: {errh}")
+    except requests.exceptions.ConnectionError as errc:
+        logger.error("Connection error obtaining cve.org data: {errc}")
+    except requests.exceptions.Timeout as errt:
+        logger.error("Timout error obtaining cve.org data: {errt}")
+    except requests.exceptions.RequestException as err:
+        logger.error("Error obtaining cve.org data: {err}")
+
+# updated function to normalize cve org data
+
+
+def normalize_cve_org_data():
+    pass
 
 
 def parse_version(affected_list):
