@@ -95,7 +95,9 @@ def fetch_cve_org_data(details):
 
 
 def normalize_cve_org_data(cve_findings):
-    final_results = []
+    final_cve_results = []
+    final_product_results = []
+
     for cve in cve_findings:
 
         cve_id = (cve.get('cveMetadata') or {}).get('cveId', 'unknown')
@@ -122,10 +124,13 @@ def normalize_cve_org_data(cve_findings):
             continue
         last_modification_date = (
             cve.get('cveMetadata') or {}).get('dateUpdated')
+        descriptions = cve_data.get('descriptions') or []
+        description = descriptions[0].get(
+            'value', None) if descriptions else None
         current_cve = {
             'cve_id': cve_id,
             'cvss_score': cvss_score,
-            'description': (cve_data.get('descriptions')[0]) or {}.get('value', None),
+            'description': description,
             'published_date': published_date.split('T')[0],
             'last_modification_date': last_modification_date.split('T')[0],
             'references': [ref.get('url') for ref in references],
@@ -137,10 +142,26 @@ def normalize_cve_org_data(cve_findings):
             'is_kev': False,
             'date_added': current_date
         }
-        final_results.append(current_cve)
+        final_cve_results.append(current_cve)
+
+        affected_products = cve_data.get('affected') or []
+        if not affected_products:
+            continue
+        for prod in affected_products:
+
+            current_affected_products = {
+                'vendor': prod.get('vendor', 'unkown'),
+                'name': prod.get('product', 'unkown'),
+                'version': prod.get('versions') or [],
+                'vulnerability': cve_id
+            }
+            final_product_results.append(current_affected_products)
+
     logger.info(
-        f'Normalized {len(final_results)} / {len(cve_findings)} records')
-    return final_results
+        f'Normalized {len(final_cve_results)} / {len(cve_findings)} vulnerability records')
+    logger.info(
+        f'Extracted and normalized {len(final_product_results)} product records')
+    return (final_cve_results, final_product_results)
 
 
 def parse_version(affected_list):
@@ -294,7 +315,8 @@ def save_cve_org_data(parsed_data):
                 'version'
             ]
         )
-        logger.info(f"updated data {len(instances)} vulnerabilities to db")
+        logger.info(
+            f"updated data {len(instances)} vulnerability records to db")
 
     except Exception as e:
         logger.error(f"Failed to save vulnerabilities:{e}")
