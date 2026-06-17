@@ -9,16 +9,22 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         self.stdout.write("Fetching CVE.org data...")
-        cve_data = cve_service.obtain_updates()
+        cve_org_details = cve_service.fetch_cve_org_details()
+        fetched_cve_org_data = cve_service.fetch_cve_org_data(cve_org_details)
+        normalized_cves = cve_service.normalize_cve_org_data(
+            fetched_cve_org_data)
 
-        if not cve_data[0]:
-            self.stdout.write(self.style.ERROR("Failed to fetch cve.org data"))
-            return
+        if not normalized_cves[0]:
+            self.stdout.write(self.style.ERROR("No cve.org data returned"))
+        else:
+            enhanced_epss = normalize_cve.enhance_with_epss(normalized_cves[0])
 
-        enahnced_epss = normalize_cve.enhance_with_epss(cve_data[0])
+        cve_service.save_cve_org_data(enhanced_epss)
 
-        cve_service.save_cve_org_data(enahnced_epss)
-
-        save_to_affected_products_db(cve_data[1])
-        # self.stdout.write(self.style.SUCCESS(
-        #     f"Successfully saved {len(cve_data)} vulnerabilities"))
+        if not normalized_cves[1]:
+            self.stdout.write(self.style.WARNING(
+                "No cve.org related product data returned"))
+        else:
+            save_to_affected_products_db(normalized_cves[1])
+            self.stdout.write(self.style.SUCCESS(
+                f"Successfully saved {len(normalized_cves[1])} vulnerability products to db"))
