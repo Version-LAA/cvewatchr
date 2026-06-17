@@ -2,7 +2,8 @@ import os
 import json
 import logging
 import requests
-from requests.adapters import Retry, HTTPAdapter
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 import psycopg
 from datetime import datetime, timedelta
 import math
