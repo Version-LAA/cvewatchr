@@ -325,65 +325,6 @@ def fetch_cve_data(url):
         return None
 
 
-def fetch_parse_cve_org_data():
-    # parse cve data
-    delta_file_url = 'https://raw.githubusercontent.com/CVEProject/cvelistV5/refs/heads/main/cves/delta.json'
-    try:
-        all_vulns = []
-        all_products = []
-        response = requests.get(delta_file_url)
-        response.raise_for_status()
-        logger.info("CVE Org Data pulled successfully")
-        response_json = response.json()
-        new_vulns = response_json.get('new', False)
-
-        if new_vulns != False:
-            for vuln in new_vulns:
-                cveid = vuln.get('cveId', None)
-                github_url = vuln.get('githubLink', None)
-                vuln_long_data = fetch_cve_data(github_url) or {}
-                title = vuln_long_data.get('title', None)
-                cvss_score = vuln_long_data.get('cvss_score', None)
-                version = vuln_long_data.get('version', None)
-                description = vuln_long_data.get('description', None)
-                published_date = vuln_long_data.get('published_date', None)
-                if not description or not published_date:
-                    logger.debug(f"Skipping {cveid} — missing critical fields")
-                    continue
-                application_name = vuln_long_data.get(
-                    'application_name', None)
-                raw_affected = vuln_long_data.get('raw_affected', None)
-                vuln_data = {
-                    'cve_id': cveid,
-                    'source': 'cve.org',
-                    'title': title,
-                    'cvss_score': cvss_score,
-                    'description': description,
-                    'application_name': application_name,
-                    'version': version,
-                    'published_date': published_date,
-                    'last_modification_date': published_date,
-                    'references': [vuln.get('cveOrgLink', None)],
-                    'epss_score': None,
-                    'date_added': datetime.now().strftime("%Y-%m-%d"),
-                    'is_kev': False,
-
-                }
-                if raw_affected:
-                    all_products.extend(raw_affected)
-                all_vulns.append(vuln_data)
-
-        return (all_vulns, all_products)
-    except requests.exceptions.HTTPError as errh:
-        logger.error(f"Http ERROR of CVE ORG: {errh}")
-    except requests.exceptions.ConnectionError as errc:
-        logger.error(f"Connection error obtaintin CVEORG: {errc}")
-    except requests.exceptions.Timeout as errt:
-        logger.error(f"Timeout error obtaintin cveorg data: {errt}")
-    except requests.exceptions.RequestException as erro:
-        logger.error(f"Other error: {erro}")
-
-
 def save_to_db(data):
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -651,7 +592,7 @@ DATA_PIPELINES = {
 
 
 def handler(event, context):
-    logger.info("VulnWatch Lambda Starting")
+    logger.info("CVE Watchr Lambda Starting")
 
     for source in DATA_PIPELINES:
         run_pipeline = DATA_PIPELINES.get(source)
@@ -663,7 +604,9 @@ def handler(event, context):
                 f"Skipping running {source} pipeline due to error - check logs")
             continue
 
+    logger.info("CVE Watchr Lambda Completed")
 
-if __name__ == "__main__":
 
-    handler({}, {})
+# if __name__ == "__main__":
+
+#     handler({}, {})
