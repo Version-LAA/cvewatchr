@@ -22,7 +22,7 @@ def fetch_cve_org_details():
     session = requests.Session()
     session.mount("http://", HTTPAdapter(max_retries=retry))
     try:
-        response = requests.get(url, timeout=30)
+        response = session.get(url, timeout=30)
         response.raise_for_status()
         response_json = response.json()
         all_results = []
@@ -93,8 +93,32 @@ def fetch_cve_org_data(details):
     return all_results
 
 
-def normalize_cve_org_data():
-    pass
+def normalize_cve_org_data(cve_findings):
+    for cve in cve_findings:
+        cve_id = (cve.get('cveMetadata') or {}).get('cveID', 'unknown')
+        cve_data = (cve.get('containers') or {}).get('cna')
+        if cve_id == 'unknown' or not cve_data:
+            continue
+        available_metrics = cve.get('metrics') or []
+        for metric in available_metrics:
+            if 'cvssV3_1' in metric:
+                cvss_score = (metric.get('cvssV3_1') or {}
+                              ).get('baseScore', None)
+            else:
+                cvss_score = None
+        if not cvss_score:
+            continue
+        current_cve = {
+            'cve_id': cve_id,
+            'cvss_score': cvss_score,
+            'description': cve_data.get('descriptions')[0].get('value', None),
+            'published_date': '',
+            'references': '',
+            'title': '',
+            'application_name': '',
+            'version': '',
+
+        }
 
 
 def parse_version(affected_list):
