@@ -9,8 +9,10 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         self.stdout.write("Fetching CVE.org data...")
-        cve_org_data = cve_service.fetch_cve_org_data()
-        print(cve_org_data)
+        cve_org_details = cve_service.fetch_cve_org_details()
+        fetched_cve_org_data = cve_service.fetch_cve_org_data(cve_org_details)
+
+        print(fetched_cve_org_data)
         # cve_data = cve_service.obtain_updates()
 
         # if not cve_data[0]:

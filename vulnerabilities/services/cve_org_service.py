@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 # updated function to fetch cve org data
 
 
-def fetch_cve_org_data():
+def fetch_cve_org_details():
     url = 'https://raw.githubusercontent.com/CVEProject/cvelistV5/refs/heads/main/cves/delta.json'
     retry = Retry(
         total=10,
@@ -34,15 +34,63 @@ def fetch_cve_org_data():
         logger.info(
             f"Successfully fetched {len(all_results)} records from cve.org")
     except requests.exceptions.HTTPError as errh:
-        logger.error("HTTPError obtaining cve.org data: {errh}")
+        logger.error("HTTPError obtaining cve.org details: {errh}")
     except requests.exceptions.ConnectionError as errc:
-        logger.error("Connection error obtaining cve.org data: {errc}")
+        logger.error("Connection error obtaining cve.org details: {errc}")
     except requests.exceptions.Timeout as errt:
-        logger.error("Timout error obtaining cve.org data: {errt}")
+        logger.error("Timout error obtaining cve.org details: {errt}")
     except requests.exceptions.RequestException as err:
-        logger.error("Error obtaining cve.org data: {err}")
+        logger.error("Error obtaining cve.org details: {err}")
 
 # updated function to normalize cve org data
+
+
+def fetch_cve_org_data(details):
+    if not details:
+        logger.warning("No cve records to fetch for cve.org")
+        return []
+
+    retry = Retry(
+        total=2,
+        backoff_factor=1,
+        status_forcelist=[408, 429, 500, 502, 503, 504],
+        allowed_methods=['GET'],
+        respect_retry_after_header=True
+    )
+
+    adapter = HTTPAdapter(max_retries=retry)
+    session = requests.Session()
+    session.mount("http://", adapter)
+    session.mount("https://", adapter)
+    all_results = []
+    for detail in details:
+        url = detail.get('githubLink', None)
+        cve = detail.get('cveID', 'Unknown')
+        if not url:
+            logger.warning(f"Unable to obtain the data for {cve}")
+            continue
+        try:
+            response = session.get(url, timeout=20)
+            response.raise_for_status()
+            response_json = response.json()
+            all_results.append(response_json)
+        except requests.exceptions.HTTPError as errh:
+            logger.error("HTTPError obtaining cve.org data: {errh}")
+        except requests.exceptions.ConnectionError as errc:
+            logger.error("Connection error obtaining cve.org data: {errc}")
+        except requests.exceptions.Timeout as errt:
+            logger.error("Timout error obtaining cve.org data: {errt}")
+        except requests.exceptions.RequestException as err:
+            logger.error("Error obtaining cve.org data: {err}")
+    print(
+        f'Successfully fetched {len(all_results)} / {len(details)} CVE.org records')
+    if not all_results:
+        logger.warning(
+            f'No results fetched CVE.org ')
+    else:
+        logger.info(
+            f'Successfully fetched {len(all_results)} / {len(details)} CVE.org records')
+    return all_results
 
 
 def normalize_cve_org_data():
