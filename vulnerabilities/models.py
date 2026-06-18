@@ -56,3 +56,31 @@ class AffectedProduct(models.Model):
     class Meta:
         unique_together = ['vulnerability', 'vendor', 'name']
         verbose_name_plural = "affected products"
+
+
+class AIVulnerabilitySummary(models.Model):
+    class UrgencyLevel(models.TextChoices):
+        PATCH_NOW = "patch_now", "Patch Now"
+        PATCH_SOON = "patch_soon", "Patch Soon"
+        MONITOR = "monitor", "Monitor"
+
+    vulnerability = models.ForeignKey(
+        Vulnerability,
+        to_field='cve_id',
+        on_delete=models.CASCADE,
+        related_name='ai_summary_updates'
+    )
+    summary = models.TextField()
+    recommendation = models.TextField()
+    model_used = models.CharField(max_length=50)
+    intel_sources = models.JSONField(default=list)
+    urgency_level = models.CharField(
+        max_length=20,
+        choices=UrgencyLevel.choices,
+        default=UrgencyLevel.MONITOR
+    )
+    generated_at = models.DateTimeField(auto_now_add=True)
+    source_data_hash = models.CharField(max_length=64)
+
+    def __str__(self):
+        return f'AI Summary for {self.vulnerability}'
